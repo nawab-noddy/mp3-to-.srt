@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hinglish MP3 → Roman Hindi SRT</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --error: #f87171;
+      --success: #4ade80;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display: flex;
+      justify-content: center;
+      padding: 2rem 1rem;
+      min-height: 100vh;
+    }
+    .container {
+      width: 100%;
+      max-width: 720px;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.75rem;
+      height: fit-content;
+    }
+    h1 { margin: 0 0 0.35rem; font-size: 1.4rem; }
+    p.subtitle { margin: 0 0 1.5rem; color: var(--muted); font-size: 0.92rem; }
+    .field { margin-bottom: 1rem; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.35rem; }
+    input[type="file"], input[type="text"], input[type="number"] {
+      width: 100%;
+      padding: 0.6rem 0.75rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    button {
+      width: 100%;
+      padding: 0.75rem 1rem;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 600;
+      font-size: 0.95rem;
+      cursor: pointer;
+      margin-top: 0.5rem;
+    }
+    button:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.6; cursor: not-allowed; }
+    .status { margin-top: 1rem; font-size: 0.9rem; min-height: 1.2rem; }
+    .status.error { color: var(--error); }
+    .status.success { color: var(--success); }
+    .preview-box {
+      margin-top: 1rem;
+      display: none;
+    }
+    .preview-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.5rem;
+    }
+    .download-btn {
+      width: auto;
+      margin: 0;
+      padding: 0.4rem 0.85rem;
+      font-size: 0.85rem;
+    }
+    pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1rem;
+      max-height: 360px;
+      overflow-y: auto;
+      font-size: 0.85rem;
+      line-height: 1.45;
+      white-space: pre-wrap;
+      margin: 0;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Hinglish MP3 → Roman Hindi SRT</h1>
+    <p class="subtitle">Upload a voiceover .mp3 to generate time-synced WhatsApp-style Hinglish captions for After Effects.</p>
+
+    <form id="srt-form">
+      <div class="field">
+        <label for="file">Voiceover Audio (.mp3)</label>
+        <input type="file" id="file" name="file" accept=".mp3,audio/mpeg" required />
+      </div>
+
+      <div class="field">
+        <label for="context_hint">Context Hint (optional — helps Whisper with brand/niche English words)</label>
+        <input type="text" id="context_hint" name="context_hint" placeholder="e.g., Tech reel about iPhone camera, video edit, After Effects" />
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="max_chars">Max Characters / Caption</label>
+          <input type="number" id="max_chars" name="max_chars" value="42" min="15" max="120" />
+        </div>
+        <div class="field">
+          <label for="max_words">Max Words / Caption</label>
+          <input type="number" id="max_words" name="max_words" value="7" min="2" max="20" />
+        </div>
+      </div>
+
+      <button type="submit" id="submit-btn">Generate Roman Hindi .SRT</button>
+    </form>
+
+    <div id="status" class="status"></div>
+
+    <div id="preview-box" class="preview-box">
+      <div class="preview-header">
+        <span id="cue-count"></span>
+        <button type="button" id="download-btn" class="download-btn">Download .srt</button>
+      </div>
+      <pre id="srt-preview"></pre>
+    </div>
+  </div>
+
+  <script>
+    const form = document.getElementById('srt-form');
+    const statusEl = document.getElementById('status');
+    const submitBtn = document.getElementById('submit-btn');
+    const previewBox = document.getElementById('preview-box');
+    const srtPreview = document.getElementById('srt-preview');
+    const cueCountEl = document.getElementById('cue-count');
+    const downloadBtn = document.getElementById('download-btn');
+
+    let latestSrt = '';
+    let latestFilename = 'subtitles.srt';
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      statusEl.className = 'status';
+      statusEl.textContent = 'Transcribing and converting to Roman Hindi...';
+      submitBtn.disabled = true;
+      previewBox.style.display = 'none';
+
+      const formData = new FormData(form);
+      formData.append('output_format', 'json');
+
+      try {
+        const res = await fetch('/api/generate-srt', { method: 'POST', body: formData });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || 'Failed to generate SRT.');
+        }
+
+        latestSrt = data.srt_content;
+        latestFilename = data.filename || 'subtitles.srt';
+        cueCountEl.textContent = `${data.cue_count} subtitle cues generated`;
+        srtPreview.textContent = latestSrt;
+        previewBox.style.display = 'block';
+        statusEl.className = 'status success';
+        statusEl.textContent = 'Done! Preview below or download your .srt file.';
+      } catch (err) {
+        statusEl.className = 'status error';
+        statusEl.textContent = err.message;
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      const blob = new Blob([latestSrt], { type: 'application/x-subrip;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = latestFilename;
+      a.click();
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
