@@ -7,10 +7,17 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, Response
 
 from app.config import Settings, get_settings
-from app.models import GenerateSrtResponse
+from app.models import GenerateSrtResponse, VisualPlanResponse
 from app.srt import build_subtitle_cues, render_srt
+from app.srt_parser import SrtParseError, group_blocks_into_beats, parse_srt_content
 from app.transcription import TranscriptionError, transcribe_audio
 from app.transliteration import TransliterationError, transliterate_segments
+from app.visual_director import (
+    VisualDirectionError,
+    generate_visual_suggestions,
+    render_visual_plan_csv,
+    render_visual_plan_markdown,
+)
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -127,4 +134,98 @@ async def generate_srt_endpoint(
         content=srt_content,
         media_type="application/x-subrip; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{download_name}"'},
+    )
+
+
+def _validate_srt_upload(file: UploadFile, raw_bytes: bytes, max_mb: int) -> tuple[str, str]:
+    filename = (file.filename or "subtitles.srt").strip()
+    if not filename.lower().endswith(".srt"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only .srt subtitle files are supported.",
+        )
+
+    if not raw_bytes:
+        raise HTTPException(
+            status_code=400,
+            detail="Uploaded .srt file is empty.",
+        )
+
+    if len(raw_bytes) > max_mb * 1024 * 1024:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File exceeds the {max_mb} MB upload limit.",
+        )
+
+    try:
+        text = raw_bytes.decode("utf-8")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(
+            status_code=400,
+            detail="Uploaded .srt file must be valid UTF-8 text.",
+        ) from exc
+
+    return filename, text
+
+
+@app.post("/api/visual-suggestions", response_model=None)
+async def visual_suggestions_endpoint(
+    file: UploadFile = File(...),
+    group_beats: bool = Form(default=True),
+    min_beat_sec: float = Form(default=3.0, ge=1.0, le=10.0),
+    max_beat_sec: float = Form(default=8.0, ge=2.0, le=20.0),
+    video_style: str | None = Form(default=None),
+    output_format: Literal["json", "md", "csv"] = Form(default="json"),
+    settings: Settings = Depends(get_settings),
+) -> Response | VisualPlanResponse:
+    """Parse an uploaded .srt and generate After Effects visual suggestions."""
+    raw_bytes = await file.read()
+    filename, srt_text = _validate_srt_upload(file, raw_bytes, settings.max_upload_mb)
+
+    if max_beat_sec < min_beat_sec:
+        raise HTTPException(
+            status_code=400,
+            detail="max_beat_sec must be greater than or equal to min_beat_sec.",
+        )
+
+    try:
+        blocks = parse_srt_content(srt_text)
+        beats = group_blocks_into_beats(
+            blocks=blocks,
+            min_beat_sec=min_beat_sec,
+            max_beat_sec=max_beat_sec,
+            group_beats=group_beats,
+        )
+        suggestions = await generate_visual_suggestions(
+            beats=beats,
+            settings=settings,
+            video_style=video_style,
+        )
+    except (SrtParseError, VisualDirectionError) as exc:
+        raise HTTPException(status_code=exc.status_code, detail=str(exc)) from exc
+
+    markdown = render_visual_plan_markdown(filename, suggestions)
+    csv_text = render_visual_plan_csv(suggestions)
+    stem = Path(filename).stem
+
+    if output_format == "md":
+        return Response(
+            content=markdown,
+            media_type="text/markdown; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{stem}_visual_plan.md"'},
+        )
+
+    if output_format == "csv":
+        return Response(
+            content=csv_text,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": f'attachment; filename="{stem}_visual_plan.csv"'},
+        )
+
+    return VisualPlanResponse(
+        filename=filename,
+        beat_count=len(suggestions),
+        suggestions=suggestions,
+        markdown=markdown,
+        csv=csv_text,
     )

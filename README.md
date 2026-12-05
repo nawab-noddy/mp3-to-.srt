@@ -13,12 +13,16 @@ mp3-to-.srt/
 │   ├── transcription.py   # Whisper API client with Hinglish context hint
 │   ├── transliteration.py # 1:1 WhatsApp-style Roman Hindi LLM converter
 │   ├── srt.py             # HH:MM:SS,mmm formatter, splitting & overlap guards
-│   └── main.py            # FastAPI server, validation, and /api/generate-srt
+│   ├── srt_parser.py      # .srt parser & 3-8s visual beat grouping
+│   ├── visual_director.py # LLM After Effects visual direction + MD/CSV export
+│   └── main.py            # FastAPI server, validation, and API endpoints
 ├── static/
-│   └── index.html         # Lightweight upload, preview & download web UI
+│   └── index.html         # 2-tab UI: MP3->SRT & SRT->After Effects Visual Plan
 ├── tests/
 │   ├── test_srt.py
+│   ├── test_srt_parser.py
 │   ├── test_transliteration.py
+│   ├── test_visual_director.py
 │   └── test_api.py
 ├── cli.py                 # CLI runner for direct .mp3 -> .srt conversion
 ├── .env.example
@@ -53,11 +57,19 @@ mp3-to-.srt/
 
    Or call the API directly with `curl`:
    ```bash
+   # 1. MP3 -> Roman Hindi .SRT
    curl -X POST http://127.0.0.1:8000/api/generate-srt \
      -F "file=@voiceover.mp3" \
      -F "max_chars=42" \
      -F "max_words=7" \
      -o voiceover.srt
+
+   # 2. .SRT -> After Effects Visual Edit Sheet (.md or .csv or .json)
+   curl -X POST http://127.0.0.1:8000/api/visual-suggestions \
+     -F "file=@voiceover.srt" \
+     -F "group_beats=true" \
+     -F "output_format=md" \
+     -o voiceover_visual_plan.md
    ```
 
 4. **Run via CLI:**

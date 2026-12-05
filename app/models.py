@@ -46,3 +46,50 @@ class GenerateSrtResponse(BaseModel):
     cue_count: int
     srt_content: str
     cues: list[SubtitleCue]
+
+
+class ParsedSrtBlock(BaseModel):
+    """A single parsed block from an uploaded .srt file."""
+
+    index: int = Field(ge=1)
+    start: float = Field(ge=0.0)
+    end: float = Field(gt=0.0)
+    start_ts: str
+    end_ts: str
+    text: str
+
+
+class VisualBeat(BaseModel):
+    """One or more adjacent .srt blocks grouped into a visual scene/beat."""
+
+    beat_id: int = Field(ge=1)
+    start: float = Field(ge=0.0)
+    end: float = Field(gt=0.0)
+    start_ts: str
+    end_ts: str
+    duration_sec: float = Field(gt=0.0)
+    spoken_text: str
+
+
+class VisualSuggestion(BaseModel):
+    """Time-aligned visual direction and After Effects execution notes for a beat."""
+
+    beat_id: int = Field(ge=1)
+    start_ts: str
+    end_ts: str
+    duration_sec: float = Field(gt=0.0)
+    spoken_text: str
+    primary_visual: str
+    ae_execution: str
+    on_screen_graphic: str
+    pacing_note: str
+
+
+class VisualPlanResponse(BaseModel):
+    """Response payload for the SRT -> After Effects visual suggestions endpoint."""
+
+    filename: str
+    beat_count: int
+    suggestions: list[VisualSuggestion]
+    markdown: str
+    csv: str

@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 import httpx
 
 from app.main import app
-from app.models import TranscriptSegment, TranscriptionResult
+from app.models import TranscriptSegment, TranscriptionResult, VisualSuggestion
 
 VALID_MP3_HEADER = b"ID3\x03\x00\x00\x00\x00\x00\x10" + b"\xff\xfb\x90\x00" * 10
 
@@ -84,3 +84,59 @@ def test_generate_srt_success() -> None:
     assert res.status_code == 200
     assert "reel_vo.srt" in res.headers["content-disposition"]
     assert res.text == "1\n00:00:00,400 --> 00:00:03,850\nAaj hum naya video edit karenge\n"
+
+
+def test_visual_suggestions_rejects_non_srt() -> None:
+    res = asyncio.run(
+        _request(
+            "POST",
+            "/api/visual-suggestions",
+            files={"file": ("notes.txt", b"1\n00:00:00,000 --> 00:00:01,000\nHi\n", "text/plain")},
+        )
+    )
+    assert res.status_code == 400
+    assert "Only .srt" in res.json()["detail"]
+
+
+def test_visual_suggestions_success_json_and_markdown() -> None:
+    srt_bytes = b"1\n00:00:00,400 --> 00:00:03,850\nAaj hum naya video edit karenge\n"
+    mock_suggestions = [
+        VisualSuggestion(
+            beat_id=1,
+            start_ts="00:00:00,400",
+            end_ts="00:00:03,850",
+            duration_sec=3.45,
+            spoken_text="Aaj hum naya video edit karenge",
+            primary_visual="Studio desk shot opening laptop",
+            ae_execution="Scale 100% -> 106% with Easy Ease",
+            on_screen_graphic="Top badge: 'NEW EDIT'",
+            pacing_note="Punchy hook cut",
+        )
+    ]
+
+    with patch("app.main.generate_visual_suggestions", new=AsyncMock(return_value=mock_suggestions)):
+        res_json = asyncio.run(
+            _request(
+                "POST",
+                "/api/visual-suggestions",
+                files={"file": ("reel_vo.srt", srt_bytes, "text/plain")},
+                data={"output_format": "json"},
+            )
+        )
+        res_md = asyncio.run(
+            _request(
+                "POST",
+                "/api/visual-suggestions",
+                files={"file": ("reel_vo.srt", srt_bytes, "text/plain")},
+                data={"output_format": "md"},
+            )
+        )
+
+    assert res_json.status_code == 200
+    body = res_json.json()
+    assert body["beat_count"] == 1
+    assert body["suggestions"][0]["primary_visual"] == "Studio desk shot opening laptop"
+
+    assert res_md.status_code == 200
+    assert "reel_vo_visual_plan.md" in res_md.headers["content-disposition"]
+    assert "00:00:00,400 --> 00:00:03,850" in res_md.text
