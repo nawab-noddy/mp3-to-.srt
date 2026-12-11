@@ -3,71 +3,104 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hinglish MP3 → Roman Hindi SRT & After Effects Visual Plan</title>
+  <title>Hinglish Voiceover Studio — MP3 → Roman Hindi SRT & After Effects Plan</title>
   <style>
     :root {
-      --bg: #0f172a;
-      --card: #1e293b;
-      --card-inner: #0b1220;
-      --border: #334155;
+      --bg: #0b1120;
+      --card: #131c31;
+      --card-inner: #0e1628;
+      --border: #26354d;
       --text: #f8fafc;
       --muted: #94a3b8;
       --accent: #38bdf8;
       --accent-hover: #0ea5e9;
+      --accent-soft: rgba(56, 189, 248, 0.12);
       --error: #f87171;
       --success: #4ade80;
+      --warn: #fbbf24;
     }
     * { box-sizing: border-box; }
     body {
       margin: 0;
       font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
-      background: var(--bg);
+      background: radial-gradient(circle at top, #172542 0%, var(--bg) 55%);
       color: var(--text);
       display: flex;
       justify-content: center;
-      padding: 2rem 1rem;
+      padding: 2rem 1rem 3rem;
       min-height: 100vh;
     }
     .container {
       width: 100%;
-      max-width: 860px;
+      max-width: 920px;
       background: var(--card);
       border: 1px solid var(--border);
-      border-radius: 12px;
+      border-radius: 16px;
       padding: 1.75rem;
       height: fit-content;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.35);
     }
-    h1 { margin: 0 0 0.35rem; font-size: 1.4rem; }
-    p.subtitle { margin: 0 0 1.25rem; color: var(--muted); font-size: 0.92rem; }
+    .header-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 1rem;
+      flex-wrap: wrap;
+      margin-bottom: 1rem;
+    }
+    h1 { margin: 0 0 0.3rem; font-size: 1.45rem; letter-spacing: -0.01em; }
+    p.subtitle { margin: 0; color: var(--muted); font-size: 0.92rem; }
+    .health-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.45rem;
+      font-size: 0.78rem;
+      padding: 0.35rem 0.7rem;
+      border-radius: 999px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+    .dot.ok { background: var(--success); box-shadow: 0 0 8px rgba(74, 222, 128, 0.6); }
+    .dot.warn { background: var(--warn); }
     .tabs {
       display: flex;
       gap: 0.5rem;
       margin-bottom: 1.5rem;
       border-bottom: 1px solid var(--border);
-      padding-bottom: 0.75rem;
+      padding-bottom: 0.85rem;
+      flex-wrap: wrap;
     }
     .tab-btn {
       width: auto;
       margin: 0;
-      padding: 0.5rem 1rem;
+      padding: 0.55rem 1.05rem;
       background: transparent;
       color: var(--muted);
       border: 1px solid var(--border);
-      border-radius: 8px;
+      border-radius: 9px;
       font-size: 0.88rem;
       font-weight: 600;
       cursor: pointer;
+      transition: all 0.15s ease;
     }
+    .tab-btn:hover { color: var(--text); border-color: var(--accent); }
     .tab-btn.active {
       background: var(--accent);
-      color: #0f172a;
+      color: #0b1120;
       border-color: var(--accent);
     }
     .tab-panel { display: none; }
     .tab-panel.active { display: block; }
     .field { margin-bottom: 1rem; }
-    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 0.35rem; }
-    input[type="file"], input[type="text"], input[type="number"] {
+    label { display: block; font-size: 0.84rem; color: var(--muted); margin-bottom: 0.35rem; }
+    input[type="text"], input[type="number"], select, textarea {
       width: 100%;
       padding: 0.6rem 0.75rem;
       background: var(--bg);
@@ -75,6 +108,40 @@
       border-radius: 8px;
       color: var(--text);
       font-size: 0.92rem;
+    }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+    .dropzone {
+      position: relative;
+      border: 1.5px dashed var(--border);
+      border-radius: 10px;
+      background: var(--bg);
+      padding: 1.1rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .dropzone.dragover {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .dropzone input[type="file"] {
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      cursor: pointer;
+      width: 100%;
+      height: 100%;
+    }
+    .dropzone-title { font-size: 0.92rem; font-weight: 600; color: var(--text); }
+    .dropzone-sub { font-size: 0.8rem; color: var(--muted); margin-top: 0.2rem; }
+    audio {
+      width: 100%;
+      margin-top: 0.75rem;
+      height: 36px;
+      display: none;
     }
     .checkbox-row {
       display: flex;
@@ -86,24 +153,25 @@
     }
     .checkbox-row input { width: auto; }
     .row { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+    .row-3 { display: grid; grid-template-columns: 1.2fr 1fr 1fr; gap: 0.75rem; }
     button.primary {
       width: 100%;
-      padding: 0.75rem 1rem;
+      padding: 0.78rem 1rem;
       border: none;
-      border-radius: 8px;
+      border-radius: 9px;
       background: var(--accent);
-      color: #0f172a;
-      font-weight: 600;
+      color: #0b1120;
+      font-weight: 700;
       font-size: 0.95rem;
       cursor: pointer;
-      margin-top: 0.5rem;
+      margin-top: 0.4rem;
     }
     button.primary:hover { background: var(--accent-hover); }
     button:disabled { opacity: 0.6; cursor: not-allowed; }
     .status { margin-top: 1rem; font-size: 0.9rem; min-height: 1.2rem; }
     .status.error { color: var(--error); }
     .status.success { color: var(--success); }
-    .preview-box { margin-top: 1rem; display: none; }
+    .preview-box { margin-top: 1.1rem; display: none; }
     .preview-header {
       display: flex;
       justify-content: space-between;
@@ -116,12 +184,12 @@
     .download-btn {
       width: auto;
       margin: 0;
-      padding: 0.4rem 0.85rem;
-      font-size: 0.85rem;
+      padding: 0.45rem 0.85rem;
+      font-size: 0.84rem;
       border: none;
       border-radius: 8px;
       background: var(--accent);
-      color: #0f172a;
+      color: #0b1120;
       font-weight: 600;
       cursor: pointer;
     }
@@ -130,18 +198,30 @@
       color: var(--text);
       border: 1px solid var(--border);
     }
-    pre {
-      background: var(--bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 1rem;
-      max-height: 360px;
-      overflow-y: auto;
+    .download-btn.secondary:hover { border-color: var(--accent); }
+    textarea.srt-editor {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 0.85rem;
-      line-height: 1.45;
-      white-space: pre-wrap;
-      margin: 0;
+      line-height: 1.5;
+      min-height: 320px;
+      resize: vertical;
     }
+    .hint-note {
+      font-size: 0.78rem;
+      color: var(--muted);
+      margin-top: 0.4rem;
+    }
+    .style-banner {
+      background: var(--accent-soft);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+      border-radius: 9px;
+      padding: 0.7rem 0.9rem;
+      font-size: 0.85rem;
+      margin-bottom: 0.85rem;
+      color: #e0f2fe;
+    }
+    .style-banner strong { color: var(--accent); }
+    .filter-bar { margin-bottom: 0.85rem; }
     .timeline { display: flex; flex-direction: column; gap: 0.85rem; }
     .beat-card {
       background: var(--card-inner);
@@ -188,20 +268,60 @@
     .beat-item strong {
       display: block;
       color: var(--muted);
-      font-size: 0.76rem;
+      font-size: 0.75rem;
       text-transform: uppercase;
       letter-spacing: 0.03em;
       margin-bottom: 0.2rem;
     }
-    @media (max-width: 640px) {
-      .row, .beat-grid { grid-template-columns: 1fr; }
+    .prompt-box {
+      grid-column: 1 / -1;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.65rem 0.75rem;
+      margin-top: 0.25rem;
+    }
+    .prompt-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.35rem;
+    }
+    .copy-btn {
+      padding: 0.25rem 0.6rem;
+      font-size: 0.76rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--accent);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .copy-btn:hover { border-color: var(--accent); }
+    .prompt-text {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.8rem;
+      line-height: 1.45;
+      color: #cbd5e1;
+      white-space: pre-wrap;
+    }
+    @media (max-width: 680px) {
+      .row, .row-3, .beat-grid { grid-template-columns: 1fr; }
     }
   </style>
 </head>
 <body>
   <div class="container">
-    <h1>Hinglish Voiceover Studio</h1>
-    <p class="subtitle">Generate Roman Hindi .srt subtitles from .mp3 voiceovers, or turn an .srt into an After Effects visual edit sheet.</p>
+    <div class="header-row">
+      <div>
+        <h1>Hinglish Voiceover Studio</h1>
+        <p class="subtitle">Generate Roman Hindi .srt subtitles, After Effects .jsx scripts, and Gemini-ready visual edit sheets.</p>
+      </div>
+      <div id="health-pill" class="health-pill">
+        <span id="health-dot" class="dot"></span>
+        <span id="health-text">Checking providers...</span>
+      </div>
+    </div>
 
     <div class="tabs">
       <button type="button" class="tab-btn active" data-tab="mp3-tab">1. MP3 → Roman Hindi .SRT</button>
@@ -212,18 +332,31 @@
     <div id="mp3-tab" class="tab-panel active">
       <form id="srt-form">
         <div class="field">
-          <label for="file">Voiceover Audio (.mp3)</label>
-          <input type="file" id="file" name="file" accept=".mp3,audio/mpeg" required />
+          <label>Voiceover Audio (.mp3)</label>
+          <div class="dropzone" id="mp3-dropzone">
+            <input type="file" id="file" name="file" accept=".mp3,audio/mpeg" required />
+            <div class="dropzone-title" id="mp3-file-label">Drop your .mp3 file here or click to browse</div>
+            <div class="dropzone-sub">Up to 25 MB · Hindi + English (Hinglish) voiceovers</div>
+          </div>
+          <audio id="audio-preview" controls></audio>
         </div>
 
         <div class="field">
-          <label for="context_hint">Context Hint (optional — helps Whisper with brand/niche English words)</label>
-          <input type="text" id="context_hint" name="context_hint" placeholder="e.g., Tech reel about iPhone camera, video edit, After Effects" />
+          <label for="context_hint">Glossary / Context Hint (optional — keeps brand & niche spellings exact)</label>
+          <input type="text" id="context_hint" name="context_hint" placeholder="e.g., Tech reel about iPhone 16, After Effects, keyframe, video edit" />
         </div>
 
-        <div class="row">
+        <div class="row-3">
           <div class="field">
-            <label for="max_chars">Max Characters / Caption</label>
+            <label for="preset">Caption Pacing Preset</label>
+            <select id="preset" name="preset">
+              <option value="reels">Reels / Shorts Punchy (24c / 4w)</option>
+              <option value="youtube" selected>YouTube Standard (42c / 7w)</option>
+              <option value="custom">Custom Limits</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="max_chars">Max Chars / Caption</label>
             <input type="number" id="max_chars" name="max_chars" value="42" min="15" max="120" />
           </div>
           <div class="field">
@@ -240,9 +373,14 @@
       <div id="preview-box" class="preview-box">
         <div class="preview-header">
           <span id="cue-count"></span>
-          <button type="button" id="download-btn" class="download-btn">Download .srt</button>
+          <div class="export-group">
+            <button type="button" id="download-btn" class="download-btn">Download .srt</button>
+            <button type="button" id="download-ae-captions-btn" class="download-btn secondary">Download AE Captions (.jsx)</button>
+            <button type="button" id="send-to-visual-btn" class="download-btn secondary">Send to Visual Plan →</button>
+          </div>
         </div>
-        <pre id="srt-preview"></pre>
+        <textarea id="srt-preview" class="srt-editor" spellcheck="false"></textarea>
+        <div class="hint-note">Tip: You can edit any Hinglish spelling directly above before downloading `.srt`, exporting `.jsx`, or sending to the Visual Plan.</div>
       </div>
     </div>
 
@@ -250,13 +388,26 @@
     <div id="visual-tab" class="tab-panel">
       <form id="visual-form">
         <div class="field">
-          <label for="srt_file">Subtitle File (.srt)</label>
-          <input type="file" id="srt_file" name="file" accept=".srt,text/plain" required />
+          <label>Subtitle File (.srt)</label>
+          <div class="dropzone" id="srt-dropzone">
+            <input type="file" id="srt_file" name="file" accept=".srt,text/plain" required />
+            <div class="dropzone-title" id="srt-file-label">Drop your .srt file here or click to browse</div>
+            <div class="dropzone-sub">Or generate one in Tab 1 and click "Send to Visual Plan"</div>
+          </div>
         </div>
 
-        <div class="field">
-          <label for="video_style">Video Style / Niche (optional)</label>
-          <input type="text" id="video_style" name="video_style" placeholder="e.g., High-retention Instagram Reel, faceless tech explainer, YouTube desk setup" />
+        <div class="row">
+          <div class="field">
+            <label for="video_style">Video Style / Niche (optional)</label>
+            <input type="text" id="video_style" name="video_style" placeholder="e.g., High-retention Instagram Reel, faceless tech explainer" />
+          </div>
+          <div class="field">
+            <label for="aspect_ratio">Target Aspect Ratio</label>
+            <select id="aspect_ratio" name="aspect_ratio">
+              <option value="9:16" selected>9:16 (Instagram Reels / YouTube Shorts)</option>
+              <option value="16:9">16:9 (YouTube Widescreen)</option>
+            </select>
+          </div>
         </div>
 
         <div class="checkbox-row">
@@ -284,10 +435,16 @@
         <div class="preview-header">
           <span id="beat-count"></span>
           <div class="export-group">
-            <button type="button" id="export-md-btn" class="download-btn">Export .md</button>
+            <button type="button" id="copy-all-prompts-btn" class="download-btn secondary">Copy All Prompts</button>
+            <button type="button" id="export-md-btn" class="download-btn">Download .md</button>
             <button type="button" id="export-csv-btn" class="download-btn secondary">Export .csv</button>
             <button type="button" id="export-json-btn" class="download-btn secondary">Export .json</button>
+            <button type="button" id="export-ae-markers-btn" class="download-btn secondary">AE Markers (.jsx)</button>
           </div>
+        </div>
+        <div id="style-guide-banner" class="style-banner" style="display:none;"></div>
+        <div class="filter-bar">
+          <input type="text" id="beat-filter" placeholder="Filter beats by spoken line, visual, AE note, or prompt..." />
         </div>
         <div id="visual-timeline" class="timeline"></div>
       </div>
@@ -295,14 +452,94 @@
   </div>
 
   <script>
+    // Health check badge
+    (async function loadHealth() {
+      const dot = document.getElementById('health-dot');
+      const txt = document.getElementById('health-text');
+      try {
+        const res = await fetch('/health');
+        const h = await res.json();
+        const ready = h.stt_key_configured && h.llm_key_configured;
+        dot.className = 'dot ' + (ready ? 'ok' : 'warn');
+        txt.textContent = ready
+          ? `Ready · STT: ${h.stt_provider} · LLM: ${h.llm_provider}`
+          : `Missing API key in .env (${h.llm_provider})`;
+      } catch {
+        dot.className = 'dot warn';
+        txt.textContent = 'Server status unavailable';
+      }
+    })();
+
     // Tab switching
-    document.querySelectorAll('.tab-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
-        document.querySelectorAll('.tab-panel').forEach((p) => p.classList.remove('active'));
-        btn.classList.add('active');
-        document.getElementById(btn.dataset.tab).classList.add('active');
+    function switchTab(tabId) {
+      document.querySelectorAll('.tab-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.tab === tabId);
       });
+      document.querySelectorAll('.tab-panel').forEach((p) => {
+        p.classList.toggle('active', p.id === tabId);
+      });
+    }
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    // Dropzone helpers
+    function setupDropzone(dropzoneId, inputId, labelId, onFileSelected) {
+      const dz = document.getElementById(dropzoneId);
+      const input = document.getElementById(inputId);
+      const label = document.getElementById(labelId);
+
+      function updateLabel(file) {
+        if (!file) return;
+        const mb = (file.size / (1024 * 1024)).toFixed(2);
+        label.textContent = `${file.name} (${mb} MB)`;
+        if (onFileSelected) onFileSelected(file);
+      }
+
+      input.addEventListener('change', () => updateLabel(input.files[0]));
+      ['dragenter', 'dragover'].forEach((ev) => {
+        dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.add('dragover'); });
+      });
+      ['dragleave', 'drop'].forEach((ev) => {
+        dz.addEventListener(ev, (e) => { e.preventDefault(); dz.classList.remove('dragover'); });
+      });
+      dz.addEventListener('drop', (e) => {
+        if (e.dataTransfer.files.length) {
+          input.files = e.dataTransfer.files;
+          updateLabel(input.files[0]);
+        }
+      });
+    }
+
+    const audioPreview = document.getElementById('audio-preview');
+    let audioObjectUrl = null;
+    setupDropzone('mp3-dropzone', 'file', 'mp3-file-label', (file) => {
+      if (audioObjectUrl) URL.revokeObjectURL(audioObjectUrl);
+      audioObjectUrl = URL.createObjectURL(file);
+      audioPreview.src = audioObjectUrl;
+      audioPreview.style.display = 'block';
+    });
+
+    let customSrtFile = null;
+    setupDropzone('srt-dropzone', 'srt_file', 'srt-file-label', () => {
+      customSrtFile = null;
+    });
+
+    // Preset sync
+    const presetEl = document.getElementById('preset');
+    const maxCharsEl = document.getElementById('max_chars');
+    const maxWordsEl = document.getElementById('max_words');
+    presetEl.addEventListener('change', () => {
+      if (presetEl.value === 'reels') {
+        maxCharsEl.value = 24;
+        maxWordsEl.value = 4;
+      } else if (presetEl.value === 'youtube') {
+        maxCharsEl.value = 42;
+        maxWordsEl.value = 7;
+      }
+    });
+    [maxCharsEl, maxWordsEl].forEach((el) => {
+      el.addEventListener('input', () => { presetEl.value = 'custom'; });
     });
 
     function triggerDownload(content, filename, mimeType) {
@@ -330,15 +567,13 @@
     const previewBox = document.getElementById('preview-box');
     const srtPreview = document.getElementById('srt-preview');
     const cueCountEl = document.getElementById('cue-count');
-    const downloadBtn = document.getElementById('download-btn');
 
-    let latestSrt = '';
     let latestFilename = 'subtitles.srt';
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       statusEl.className = 'status';
-      statusEl.textContent = 'Transcribing and converting to Roman Hindi...';
+      statusEl.textContent = 'Transcribing voiceover and converting to Roman Hindi...';
       submitBtn.disabled = true;
       previewBox.style.display = 'none';
 
@@ -350,13 +585,12 @@
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Failed to generate SRT.');
 
-        latestSrt = data.srt_content;
         latestFilename = data.filename || 'subtitles.srt';
-        cueCountEl.textContent = `${data.cue_count} subtitle cues generated`;
-        srtPreview.textContent = latestSrt;
+        cueCountEl.textContent = `${data.cue_count} cues · ${data.duration_sec.toFixed(1)}s`;
+        srtPreview.value = data.srt_content;
         previewBox.style.display = 'block';
         statusEl.className = 'status success';
-        statusEl.textContent = 'Done! Preview below or download your .srt file.';
+        statusEl.textContent = 'Done! Edit captions if needed, download .srt / .jsx, or send to Visual Plan.';
       } catch (err) {
         statusEl.className = 'status error';
         statusEl.textContent = err.message;
@@ -365,8 +599,36 @@
       }
     });
 
-    downloadBtn.addEventListener('click', () => {
-      triggerDownload(latestSrt, latestFilename, 'application/x-subrip;charset=utf-8');
+    document.getElementById('download-btn').addEventListener('click', () => {
+      triggerDownload(srtPreview.value, latestFilename, 'application/x-subrip;charset=utf-8');
+    });
+
+    document.getElementById('download-ae-captions-btn').addEventListener('click', async () => {
+      try {
+        const res = await fetch('/api/srt-to-ae-jsx', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ srt_content: srtPreview.value, filename: latestFilename }),
+        });
+        if (!res.ok) {
+          const err = await res.json();
+          throw new Error(err.detail || 'Invalid SRT format.');
+        }
+        const jsxText = await res.text();
+        const stem = latestFilename.replace(/\.srt$/i, '');
+        triggerDownload(jsxText, `${stem}_captions.jsx`, 'application/javascript;charset=utf-8');
+      } catch (err) {
+        statusEl.className = 'status error';
+        statusEl.textContent = err.message;
+      }
+    });
+
+    document.getElementById('send-to-visual-btn').addEventListener('click', () => {
+      const srtBlob = new Blob([srtPreview.value], { type: 'text/plain' });
+      customSrtFile = new File([srtBlob], latestFilename, { type: 'text/plain' });
+      document.getElementById('srt-file-label').textContent = `${latestFilename} (loaded from Tab 1)`;
+      document.getElementById('srt_file').required = false;
+      switchTab('visual-tab');
     });
 
     // Tab 2: SRT -> Visual Plan
@@ -376,23 +638,100 @@
     const visualPreviewBox = document.getElementById('visual-preview-box');
     const visualTimeline = document.getElementById('visual-timeline');
     const beatCountEl = document.getElementById('beat-count');
+    const styleBanner = document.getElementById('style-guide-banner');
+    const beatFilterEl = document.getElementById('beat-filter');
 
     let latestVisualPlan = null;
 
+    function renderBeatCards(filterQuery = '') {
+      if (!latestVisualPlan) return;
+      const q = filterQuery.trim().toLowerCase();
+      const filtered = latestVisualPlan.suggestions.filter((s) => {
+        if (!q) return true;
+        return [
+          s.spoken_text,
+          s.primary_visual,
+          s.ae_execution,
+          s.on_screen_graphic,
+          s.sfx_cue,
+          s.gemini_scene_prompt,
+        ].some((field) => (field || '').toLowerCase().includes(q));
+      });
+
+      visualTimeline.innerHTML = filtered.map((s) => `
+        <div class="beat-card">
+          <div class="beat-top">
+            <span class="beat-time">Beat ${s.beat_id} · ${escapeHtml(s.start_ts)} → ${escapeHtml(s.end_ts)}</span>
+            <span class="beat-badge">${s.duration_sec.toFixed(2)}s · ${escapeHtml(s.pacing_note)}</span>
+          </div>
+          <div class="beat-spoken">"${escapeHtml(s.spoken_text)}"</div>
+          <div class="beat-grid">
+            <div class="beat-item">
+              <strong>Primary Visual Idea</strong>
+              ${escapeHtml(s.primary_visual)}
+            </div>
+            <div class="beat-item">
+              <strong>After Effects Execution</strong>
+              ${escapeHtml(s.ae_execution)}
+            </div>
+            <div class="beat-item">
+              <strong>On-Screen Graphic / Callout</strong>
+              ${escapeHtml(s.on_screen_graphic)}
+            </div>
+            <div class="beat-item">
+              <strong>SFX / Audio Cue</strong>
+              ${escapeHtml(s.sfx_cue || 'Subtle transition whoosh')}
+            </div>
+            <div class="prompt-box">
+              <div class="prompt-header">
+                <strong style="margin:0;">Gemini Scene Generation Prompt</strong>
+                <button type="button" class="copy-btn" data-beat-id="${s.beat_id}">Copy Prompt</button>
+              </div>
+              <div class="prompt-text">${escapeHtml(s.gemini_scene_prompt)}</div>
+            </div>
+          </div>
+        </div>
+      `).join('');
+
+      visualTimeline.querySelectorAll('.copy-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const beatId = Number(btn.dataset.beatId);
+          const match = latestVisualPlan.suggestions.find((x) => x.beat_id === beatId);
+          const promptText = match?.gemini_scene_prompt || '';
+          try {
+            await navigator.clipboard.writeText(promptText);
+            btn.textContent = 'Copied!';
+            setTimeout(() => { btn.textContent = 'Copy Prompt'; }, 1500);
+          } catch {
+            btn.textContent = 'Copy failed';
+          }
+        });
+      });
+    }
+
+    beatFilterEl.addEventListener('input', () => renderBeatCards(beatFilterEl.value));
+
     visualForm.addEventListener('submit', async (e) => {
       e.preventDefault();
+      const fileToSend = customSrtFile || document.getElementById('srt_file').files[0];
+      if (!fileToSend) {
+        visualStatus.className = 'status error';
+        visualStatus.textContent = 'Please select or load an .srt file first.';
+        return;
+      }
+
       visualStatus.className = 'status';
-      visualStatus.textContent = 'Parsing .srt and generating After Effects visual plan...';
+      visualStatus.textContent = 'Parsing .srt and generating After Effects visual plan & Gemini prompts...';
       visualSubmitBtn.disabled = true;
       visualPreviewBox.style.display = 'none';
 
       const formData = new FormData();
-      const fileInput = document.getElementById('srt_file');
-      formData.append('file', fileInput.files[0]);
+      formData.append('file', fileToSend);
       formData.append('group_beats', document.getElementById('group_beats').checked ? 'true' : 'false');
       formData.append('min_beat_sec', document.getElementById('min_beat_sec').value);
       formData.append('max_beat_sec', document.getElementById('max_beat_sec').value);
       formData.append('video_style', document.getElementById('video_style').value);
+      formData.append('aspect_ratio', document.getElementById('aspect_ratio').value);
       formData.append('output_format', 'json');
 
       try {
@@ -401,39 +740,38 @@
         if (!res.ok) throw new Error(data.detail || 'Failed to generate visual plan.');
 
         latestVisualPlan = data;
-        beatCountEl.textContent = `${data.beat_count} visual beats generated`;
-        visualTimeline.innerHTML = data.suggestions.map((s) => `
-          <div class="beat-card">
-            <div class="beat-top">
-              <span class="beat-time">Beat ${s.beat_id} · ${escapeHtml(s.start_ts)} → ${escapeHtml(s.end_ts)}</span>
-              <span class="beat-badge">${s.duration_sec.toFixed(2)}s · ${escapeHtml(s.pacing_note)}</span>
-            </div>
-            <div class="beat-spoken">"${escapeHtml(s.spoken_text)}"</div>
-            <div class="beat-grid">
-              <div class="beat-item">
-                <strong>Primary Visual Idea</strong>
-                ${escapeHtml(s.primary_visual)}
-              </div>
-              <div class="beat-item">
-                <strong>After Effects Execution</strong>
-                ${escapeHtml(s.ae_execution)}
-              </div>
-              <div class="beat-item" style="grid-column: 1 / -1;">
-                <strong>On-Screen Text / Callout / Graphic</strong>
-                ${escapeHtml(s.on_screen_graphic)}
-              </div>
-            </div>
-          </div>
-        `).join('');
+        beatCountEl.textContent = `${data.beat_count} beats · ${data.total_duration_sec.toFixed(1)}s`;
+        if (data.style_guide) {
+          styleBanner.innerHTML = `<strong>Visual Style Lock:</strong> ${escapeHtml(data.style_guide)}`;
+          styleBanner.style.display = 'block';
+        } else {
+          styleBanner.style.display = 'none';
+        }
+        beatFilterEl.value = '';
+        renderBeatCards();
 
         visualPreviewBox.style.display = 'block';
         visualStatus.className = 'status success';
-        visualStatus.textContent = 'Visual edit sheet ready! Export as .md, .csv, or .json below.';
+        visualStatus.textContent = 'Visual edit sheet ready! Download .md, .csv, .json, or AE Markers (.jsx).';
       } catch (err) {
         visualStatus.className = 'status error';
         visualStatus.textContent = err.message;
       } finally {
         visualSubmitBtn.disabled = false;
+      }
+    });
+
+    document.getElementById('copy-all-prompts-btn').addEventListener('click', async (e) => {
+      if (!latestVisualPlan) return;
+      const allText = latestVisualPlan.suggestions
+        .map((s) => `Beat ${s.beat_id} [${s.start_ts} --> ${s.end_ts}]\n${s.gemini_scene_prompt}`)
+        .join('\n\n---\n\n');
+      try {
+        await navigator.clipboard.writeText(allText);
+        e.target.textContent = 'Copied All!';
+        setTimeout(() => { e.target.textContent = 'Copy All Prompts'; }, 1500);
+      } catch {
+        e.target.textContent = 'Copy failed';
       }
     });
 
@@ -457,6 +795,12 @@
         `${stem}_visual_plan.json`,
         'application/json;charset=utf-8'
       );
+    });
+
+    document.getElementById('export-ae-markers-btn').addEventListener('click', () => {
+      if (!latestVisualPlan || !latestVisualPlan.ae_jsx) return;
+      const stem = latestVisualPlan.filename.replace(/\.srt$/i, '');
+      triggerDownload(latestVisualPlan.ae_jsx, `${stem}_markers.jsx`, 'application/javascript;charset=utf-8');
     });
   </script>
 </body>

@@ -1,10 +1,11 @@
 """LLM-based conversion from raw Whisper transcript to WhatsApp-style Roman Hindi."""
 
-import json
+import asyncio
 
-from openai import APIConnectionError, APIError, AuthenticationError, AsyncOpenAI, RateLimitError
+from openai import AsyncOpenAI
 
 from app.config import Settings
+from app.llm_client import UpstreamLLMError, chat_completion_json
 from app.models import TranscriptSegment
 
 TRANSLITERATION_SYSTEM_PROMPT = """You are a Hinglish subtitle editor for Indian YouTube and Instagram Reels creators.
@@ -13,17 +14,19 @@ Convert each input segment's text into natural, everyday WhatsApp-style Roman Hi
 Strict rules:
 1. Keep natural Hinglish spellings: hai, hain, nahi, kya, mein, tum, hum, karna, achha, bilkul, yaar, matlab, lekin, kyunki, bahut, sahi.
 2. Keep common English words in standard English spelling: video, reel, audio, edit, channel, update, subscribe, comment, link, description, phone, app.
-3. Do NOT translate Hindi sentences into English. Keep the exact spoken Hinglish phrasing and word order.
-4. Preserve segment IDs 1:1 with the input. Do not merge, split, skip, or reorder segments.
-5. Keep punctuation clean and minimal for on-screen captions (avoid trailing periods unless needed; keep question marks and exclamation marks).
-6. Return ONLY valid JSON with this exact schema:
+3. If context_hint / glossary terms are provided, preserve those exact spellings and capitalization.
+4. Do NOT translate Hindi sentences into English. Keep the exact spoken Hinglish phrasing and word order.
+5. Preserve segment IDs 1:1 with the input. Do not merge, split, skip, or reorder segments.
+6. Keep punctuation clean and minimal for on-screen captions (avoid trailing periods unless needed; keep question marks and exclamation marks).
+7. Return ONLY valid JSON with this exact schema:
 {
   "segments": [
     {"id": 0, "text": "converted Roman Hindi text"}
   ]
 }"""
 
-BATCH_SIZE = 35
+BATCH_SIZE = 25
+MAX_CONCURRENCY = 3
 
 
 class TransliterationError(Exception):
@@ -34,14 +37,9 @@ class TransliterationError(Exception):
         self.status_code = status_code
 
 
-def _parse_llm_segments(raw_content: str, expected_ids: list[int]) -> dict[int, str]:
-    try:
-        payload = json.loads(raw_content)
-    except json.JSONDecodeError as exc:
-        raise TransliterationError(
-            "LLM returned invalid JSON during Roman Hindi conversion."
-        ) from exc
-
+def _parse_llm_segments(
+    payload: dict, expected_ids: list[int]
+) -> tuple[dict[int, str], list[int]]:
     raw_list = payload.get("segments")
     if not isinstance(raw_list, list):
         raise TransliterationError("LLM JSON response is missing the 'segments' list.")
@@ -54,21 +52,17 @@ def _parse_llm_segments(raw_content: str, expected_ids: list[int]) -> dict[int, 
         mapped[seg_id] = str(item["text"]).strip()
 
     missing = [seg_id for seg_id in expected_ids if seg_id not in mapped]
-    if missing:
-        raise TransliterationError(
-            f"LLM response missed segment IDs: {missing}. Cannot guarantee 1:1 timestamp alignment."
-        )
-
-    return mapped
+    return mapped, missing
 
 
-async def _transliterate_batch(
+async def _call_llm_for_segments(
     batch: list[TranscriptSegment],
     client: AsyncOpenAI,
     model: str,
     provider_name: str,
-) -> dict[int, str]:
-    user_payload = {
+    context_hint: str | None,
+) -> tuple[dict[int, str], list[int]]:
+    user_payload: dict[str, object] = {
         "segments": [
             {
                 "id": seg.id,
@@ -79,46 +73,62 @@ async def _transliterate_batch(
             for seg in batch
         ]
     }
+    if context_hint and context_hint.strip():
+        user_payload["context_hint"] = context_hint.strip()
 
     try:
-        completion = await client.chat.completions.create(
+        payload = await chat_completion_json(
+            client=client,
             model=model,
+            provider_name=provider_name,
+            system_prompt=TRANSLITERATION_SYSTEM_PROMPT,
+            user_payload=user_payload,
             temperature=0.2,
-            response_format={"type": "json_object"},
-            messages=[
-                {"role": "system", "content": TRANSLITERATION_SYSTEM_PROMPT},
-                {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
-            ],
+            context="Roman Hindi conversion",
         )
-    except AuthenticationError as exc:
-        raise TransliterationError(
-            f"Authentication failed for LLM provider '{provider_name}'.",
-            status_code=401,
-        ) from exc
-    except RateLimitError as exc:
-        raise TransliterationError(
-            f"Rate limit exceeded on LLM provider '{provider_name}'. Please retry shortly.",
-            status_code=429,
-        ) from exc
-    except APIConnectionError as exc:
-        raise TransliterationError(
-            f"Could not connect to LLM provider '{provider_name}'.",
-            status_code=502,
-        ) from exc
-    except APIError as exc:
-        raise TransliterationError(
-            f"LLM API error ({provider_name}): {exc.message}",
-            status_code=502,
-        ) from exc
+    except UpstreamLLMError as exc:
+        raise TransliterationError(str(exc), status_code=exc.status_code) from exc
 
-    content = completion.choices[0].message.content or ""
-    expected_ids = [seg.id for seg in batch]
-    return _parse_llm_segments(content, expected_ids)
+    return _parse_llm_segments(payload, [seg.id for seg in batch])
+
+
+async def _transliterate_batch(
+    batch: list[TranscriptSegment],
+    client: AsyncOpenAI,
+    model: str,
+    provider_name: str,
+    context_hint: str | None,
+) -> dict[int, str]:
+    mapped, missing = await _call_llm_for_segments(
+        batch=batch,
+        client=client,
+        model=model,
+        provider_name=provider_name,
+        context_hint=context_hint,
+    )
+
+    if missing:
+        missing_batch = [seg for seg in batch if seg.id in missing]
+        retry_mapped, still_missing = await _call_llm_for_segments(
+            batch=missing_batch,
+            client=client,
+            model=model,
+            provider_name=provider_name,
+            context_hint=context_hint,
+        )
+        mapped.update(retry_mapped)
+        if still_missing:
+            raise TransliterationError(
+                f"LLM response missed segment IDs: {still_missing}. Cannot guarantee 1:1 timestamp alignment."
+            )
+
+    return mapped
 
 
 async def transliterate_segments(
     segments: list[TranscriptSegment],
     settings: Settings,
+    context_hint: str | None = None,
     client: AsyncOpenAI | None = None,
 ) -> list[TranscriptSegment]:
     """Convert segment texts to WhatsApp-style Roman Hindi while preserving exact IDs and timestamps."""
@@ -137,16 +147,23 @@ async def transliterate_segments(
     if client is None:
         client = AsyncOpenAI(api_key=api_key, base_url=base_url, timeout=90.0)
 
-    converted: dict[int, str] = {}
-    try:
-        for i in range(0, len(segments), BATCH_SIZE):
-            batch = segments[i : i + BATCH_SIZE]
-            batch_result = await _transliterate_batch(
+    batches = [segments[i : i + BATCH_SIZE] for i in range(0, len(segments), BATCH_SIZE)]
+    semaphore = asyncio.Semaphore(MAX_CONCURRENCY)
+
+    async def _run_guarded(batch: list[TranscriptSegment]) -> dict[int, str]:
+        async with semaphore:
+            return await _transliterate_batch(
                 batch=batch,
                 client=client,
                 model=model,
                 provider_name=settings.llm_provider,
+                context_hint=context_hint,
             )
+
+    converted: dict[int, str] = {}
+    try:
+        results = await asyncio.gather(*(_run_guarded(b) for b in batches))
+        for batch_result in results:
             converted.update(batch_result)
     finally:
         if own_client:

@@ -4,6 +4,20 @@ from app.models import SubtitleCue, TranscriptSegment
 
 MIN_CUE_DURATION_SEC = 0.25
 
+CAPTION_PRESETS: dict[str, tuple[int, int]] = {
+    "reels": (24, 4),
+    "youtube": (42, 7),
+}
+
+
+def resolve_caption_limits(
+    preset: str, max_chars: int, max_words: int
+) -> tuple[int, int]:
+    """Return (max_chars, max_words) for a named preset or custom limits."""
+    if preset in CAPTION_PRESETS:
+        return CAPTION_PRESETS[preset]
+    return max_chars, max_words
+
 
 def format_srt_timestamp(seconds: float) -> str:
     """Format seconds into strict SRT timestamp HH:MM:SS,mmm."""
@@ -38,6 +52,17 @@ def _chunk_words(words: list[str], max_chars: int, max_words: int) -> list[list[
 
     if current:
         chunks.append(current)
+
+    # Rebalance to avoid a 1-word orphan chunk at the end when possible
+    if len(chunks) >= 2 and len(chunks[-1]) == 1 and len(chunks[-2]) >= 3:
+        candidate_prev = chunks[-2][:-1]
+        candidate_last = [chunks[-2][-1], chunks[-1][0]]
+        if (
+            len(" ".join(candidate_last)) <= max_chars
+            and len(candidate_last) <= max_words
+        ):
+            chunks[-2] = candidate_prev
+            chunks[-1] = candidate_last
 
     return chunks
 

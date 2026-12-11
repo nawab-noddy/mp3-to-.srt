@@ -44,8 +44,10 @@ class GenerateSrtResponse(BaseModel):
 
     filename: str
     cue_count: int
+    duration_sec: float = 0.0
     srt_content: str
     cues: list[SubtitleCue]
+    ae_jsx: str = ""
 
 
 class ParsedSrtBlock(BaseModel):
@@ -72,7 +74,7 @@ class VisualBeat(BaseModel):
 
 
 class VisualSuggestion(BaseModel):
-    """Time-aligned visual direction and After Effects execution notes for a beat."""
+    """Time-aligned visual direction, AE notes, and Gemini scene prompt for a beat."""
 
     beat_id: int = Field(ge=1)
     start_ts: str
@@ -83,6 +85,8 @@ class VisualSuggestion(BaseModel):
     ae_execution: str
     on_screen_graphic: str
     pacing_note: str
+    sfx_cue: str = ""
+    gemini_scene_prompt: str
 
 
 class VisualPlanResponse(BaseModel):
@@ -90,6 +94,9 @@ class VisualPlanResponse(BaseModel):
 
     filename: str
     beat_count: int
+    total_duration_sec: float = 0.0
+    style_guide: str = ""
     suggestions: list[VisualSuggestion]
     markdown: str
     csv: str
+    ae_jsx: str = ""

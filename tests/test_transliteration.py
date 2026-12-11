@@ -12,19 +12,22 @@ from app.transliteration import TransliterationError, transliterate_segments
 
 
 class _FakeCompletions:
-    def __init__(self, payload: dict) -> None:
-        self._payload = payload
+    def __init__(self, payloads: list[str | dict] | dict) -> None:
+        self._payloads = payloads if isinstance(payloads, list) else [payloads]
+        self._idx = 0
 
     async def create(self, **kwargs):  # noqa: ANN003, ANN202
-        content = json.dumps(self._payload)
+        item = self._payloads[min(self._idx, len(self._payloads) - 1)]
+        self._idx += 1
+        content = item if isinstance(item, str) else json.dumps(item)
         return SimpleNamespace(
             choices=[SimpleNamespace(message=SimpleNamespace(content=content))]
         )
 
 
 class _FakeClient:
-    def __init__(self, payload: dict) -> None:
-        self.chat = SimpleNamespace(completions=_FakeCompletions(payload))
+    def __init__(self, payloads: list[str | dict] | dict) -> None:
+        self.chat = SimpleNamespace(completions=_FakeCompletions(payloads))
 
     async def close(self) -> None:
         pass
@@ -68,3 +71,24 @@ def test_transliterate_raises_on_missing_segment_id() -> None:
         asyncio.run(
             transliterate_segments(segments, settings, client=fake_client)  # type: ignore[arg-type]
         )
+
+
+def test_transliterate_retries_missing_ids_and_strips_fences() -> None:
+    settings = Settings(llm_provider="groq", groq_api_key="test-key")
+    segments = [
+        TranscriptSegment(id=0, start=0.0, end=1.0, text="नमस्ते"),
+        TranscriptSegment(id=1, start=1.0, end=2.0, text="दोस्तों"),
+    ]
+    fake_client = _FakeClient(
+        [
+            '```json\n{"segments": [{"id": 0, "text": "Namaste"}]}\n```',
+            {"segments": [{"id": 1, "text": "doston"}]},
+        ]
+    )
+
+    result = asyncio.run(
+        transliterate_segments(
+            segments, settings, context_hint="Namaste doston", client=fake_client  # type: ignore[arg-type]
+        )
+    )
+    assert [s.text for s in result] == ["Namaste", "doston"]

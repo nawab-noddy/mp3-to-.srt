@@ -1,10 +1,19 @@
 """Speech-to-text transcription using Groq or OpenAI Whisper APIs."""
 
+import asyncio
 from typing import Any
 
-from openai import APIConnectionError, APIError, AuthenticationError, AsyncOpenAI, RateLimitError
+from openai import (
+    APIConnectionError,
+    APIError,
+    APITimeoutError,
+    AsyncOpenAI,
+    AuthenticationError,
+    RateLimitError,
+)
 
 from app.config import Settings
+from app.llm_client import map_openai_error
 from app.models import TranscriptSegment, TranscriptionResult, WordTimestamp
 
 DEFAULT_HINGLISH_PROMPT = (
@@ -91,34 +100,36 @@ async def transcribe_audio(
 
     prompt = (context_hint or "").strip() or DEFAULT_HINGLISH_PROMPT
 
+    granularities: list[str] = ["segment", "word"]
+    response: Any = None
+    max_attempts = 3
+
     try:
-        response = await client.audio.transcriptions.create(
-            file=(filename, audio_bytes, "audio/mpeg"),
-            model=model,
-            response_format="verbose_json",
-            timestamp_granularities=["segment", "word"],
-            prompt=prompt,
-        )
-    except AuthenticationError as exc:
-        raise TranscriptionError(
-            f"Authentication failed for STT provider '{settings.stt_provider}'.",
-            status_code=401,
-        ) from exc
-    except RateLimitError as exc:
-        raise TranscriptionError(
-            f"Rate limit exceeded on STT provider '{settings.stt_provider}'. Please retry shortly.",
-            status_code=429,
-        ) from exc
-    except APIConnectionError as exc:
-        raise TranscriptionError(
-            f"Could not connect to STT provider '{settings.stt_provider}'.",
-            status_code=502,
-        ) from exc
-    except APIError as exc:
-        raise TranscriptionError(
-            f"STT API error ({settings.stt_provider}): {exc.message}",
-            status_code=502,
-        ) from exc
+        for attempt in range(max_attempts):
+            try:
+                response = await client.audio.transcriptions.create(
+                    file=(filename, audio_bytes, "audio/mpeg"),
+                    model=model,
+                    response_format="verbose_json",
+                    timestamp_granularities=granularities,
+                    prompt=prompt,
+                )
+                break
+            except (RateLimitError, APIConnectionError, APITimeoutError) as exc:
+                if attempt == max_attempts - 1:
+                    err = map_openai_error(exc, settings.stt_provider, "STT")
+                    raise TranscriptionError(str(err), status_code=err.status_code) from exc
+                await asyncio.sleep(0.8 * (2**attempt))
+            except AuthenticationError as exc:
+                err = map_openai_error(exc, settings.stt_provider, "STT")
+                raise TranscriptionError(str(err), status_code=err.status_code) from exc
+            except APIError as exc:
+                # Fallback to segment-only timestamps if an endpoint/model rejects "word" granularity
+                if granularities == ["segment", "word"] and "granularit" in str(exc).lower():
+                    granularities = ["segment"]
+                    continue
+                err = map_openai_error(exc, settings.stt_provider, "STT")
+                raise TranscriptionError(str(err), status_code=err.status_code) from exc
     finally:
         if own_client:
             await client.close()

@@ -111,6 +111,7 @@ def test_visual_suggestions_success_json_and_markdown() -> None:
             ae_execution="Scale 100% -> 106% with Easy Ease",
             on_screen_graphic="Top badge: 'NEW EDIT'",
             pacing_note="Punchy hook cut",
+            gemini_scene_prompt="Modern creator desk with sleek laptop opening in warm studio light, 9:16 vertical framing, clean lower third, no text, no watermarks.",
         )
     ]
 
@@ -120,7 +121,7 @@ def test_visual_suggestions_success_json_and_markdown() -> None:
                 "POST",
                 "/api/visual-suggestions",
                 files={"file": ("reel_vo.srt", srt_bytes, "text/plain")},
-                data={"output_format": "json"},
+                data={"aspect_ratio": "9:16", "output_format": "json"},
             )
         )
         res_md = asyncio.run(
@@ -128,7 +129,7 @@ def test_visual_suggestions_success_json_and_markdown() -> None:
                 "POST",
                 "/api/visual-suggestions",
                 files={"file": ("reel_vo.srt", srt_bytes, "text/plain")},
-                data={"output_format": "md"},
+                data={"aspect_ratio": "9:16", "output_format": "md"},
             )
         )
 
@@ -136,7 +137,65 @@ def test_visual_suggestions_success_json_and_markdown() -> None:
     body = res_json.json()
     assert body["beat_count"] == 1
     assert body["suggestions"][0]["primary_visual"] == "Studio desk shot opening laptop"
+    assert "9:16 vertical framing" in body["suggestions"][0]["gemini_scene_prompt"]
 
     assert res_md.status_code == 200
     assert "reel_vo_visual_plan.md" in res_md.headers["content-disposition"]
     assert "00:00:00,400 --> 00:00:03,850" in res_md.text
+    assert "**Gemini Scene Prompt:**" in res_md.text
+
+
+def test_srt_to_ae_jsx_endpoint_and_jsx_format() -> None:
+    srt_text = "1\n00:00:00,400 --> 00:00:02,400\nAaj hum edit karenge\n"
+    res = asyncio.run(
+        _request(
+            "POST",
+            "/api/srt-to-ae-jsx",
+            json={"srt_content": srt_text, "filename": "reel_vo.srt"},
+        )
+    )
+    assert res.status_code == 200
+    assert "reel_vo_captions.jsx" in res.headers["content-disposition"]
+    assert "Aaj hum edit karenge" in res.text
+    assert "app.beginUndoGroup" in res.text
+
+
+def test_generate_srt_reels_preset_and_jsx_output() -> None:
+    mock_transcript = TranscriptionResult(
+        language="hi",
+        duration=4.0,
+        segments=[
+            TranscriptSegment(
+                id=0,
+                start=0.0,
+                end=4.0,
+                text="Aaj hum ek bahut lambi reel edit karne wale hain",
+            )
+        ],
+    )
+    mock_roman = [
+        TranscriptSegment(
+            id=0,
+            start=0.0,
+            end=4.0,
+            text="Aaj hum ek bahut lambi reel edit karne wale hain",
+        )
+    ]
+
+    with (
+        patch("app.main.transcribe_audio", new=AsyncMock(return_value=mock_transcript)),
+        patch("app.main.transliterate_segments", new=AsyncMock(return_value=mock_roman)),
+    ):
+        res = asyncio.run(
+            _request(
+                "POST",
+                "/api/generate-srt",
+                files={"file": ("reel.mp3", VALID_MP3_HEADER, "audio/mpeg")},
+                data={"preset": "reels", "output_format": "json"},
+            )
+        )
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["cue_count"] >= 2
+    assert "app.beginUndoGroup" in body["ae_jsx"]

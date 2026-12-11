@@ -1,7 +1,13 @@
 """Tests for SRT timestamp formatting, splitting, and overlap/duration guards."""
 
 from app.models import TranscriptSegment, WordTimestamp
-from app.srt import build_subtitle_cues, format_srt_timestamp, render_srt
+from app.srt import (
+    _chunk_words,
+    build_subtitle_cues,
+    format_srt_timestamp,
+    render_srt,
+    resolve_caption_limits,
+)
 
 
 def test_format_srt_timestamp_handles_rounding_and_zero() -> None:
@@ -61,3 +67,15 @@ def test_render_srt_strict_format() -> None:
     cues = build_subtitle_cues(segments)
     srt = render_srt(cues)
     assert srt == "1\n00:00:00,400 --> 00:00:03,850\nKya haal hai doston\n"
+
+
+def test_chunk_words_avoids_one_word_orphan_and_resolves_presets() -> None:
+    chunks = _chunk_words(
+        ["Aaj", "hum", "is", "video", "ko", "edit", "karenge"],
+        max_chars=24,
+        max_words=5,
+    )
+    assert len(chunks[-1]) >= 2
+    assert resolve_caption_limits("reels", 42, 7) == (24, 4)
+    assert resolve_caption_limits("youtube", 24, 4) == (42, 7)
+    assert resolve_caption_limits("custom", 30, 5) == (30, 5)
